@@ -7,7 +7,6 @@ B=$'\033[1m'
 I=$'\033[3m'
 
 FG_CYAN=$'\033[36m'
-FG_WHITE=$'\033[37m'
 FG_GRAY=$'\033[90m'
 FG_BRIGHT_RED=$'\033[91m'
 FG_BRIGHT_GREEN=$'\033[92m'
@@ -15,9 +14,9 @@ FG_BRIGHT_YELLOW=$'\033[93m'
 FG_BRIGHT_BLUE=$'\033[94m'
 FG_BRIGHT_MAGENTA=$'\033[95m'
 FG_BRIGHT_CYAN=$'\033[96m'
-FG_BRIGHT_WHITE=$'\033[97m'
 
-NUM_COLOR="${FG_BRIGHT_WHITE}${B}"
+# Reset to terminal default foreground so numbers/titles stay legible on both dark and light themes.
+NUM_COLOR="${R}${B}"
 SEP="${FG_GRAY} │ ${R}"
 PAD="  "
 
@@ -661,11 +660,11 @@ else
     reviewing)      partStatus="${FG_BRIGHT_YELLOW}${B}◈ REVIEW${R}" ;;
     error)          partStatus="${FG_BRIGHT_RED}${B}✖ ERROR${R}" ;;
     thinking)       partStatus="${FG_BRIGHT_YELLOW}${B}◆ THINKING${R}" ;;
-    authenticating) partStatus="${FG_WHITE}${B}⏳ AUTH${R}" ;;
-    initializing)   partStatus="${FG_WHITE}${B}⏳ INIT${R}" ;;
+    authenticating) partStatus="${B}⏳ AUTH${R}" ;;
+    initializing)   partStatus="${B}⏳ INIT${R}" ;;
     *)
       _state_up=$(printf '%s' "$STATE" | tr '[:lower:]' '[:upper:]')
-      partStatus="${FG_WHITE}${B}⏳ ${_state_up}${R}"
+      partStatus="${B}⏳ ${_state_up}${R}"
       ;;
   esac
 fi
@@ -681,7 +680,7 @@ if visible Mode; then
     "")           partMode="" ;;
     *)
       _mode_up=$(printf '%s' "$CYCLE_MODE" | tr '[:lower:]' '[:upper:]')
-      partMode="${FG_WHITE}${B}${_mode_up}${R}"
+      partMode="${B}${_mode_up}${R}"
       ;;
   esac
   if [ -n "$VIM_MODE" ]; then
@@ -750,7 +749,7 @@ if [ "$SANDBOX" = "true" ]; then
 else
   partSandbox="${FG_GRAY}sandbox OFF${R}"
 fi
-[ -z "$TITLE_FMT" ] || partTitle="${FG_GRAY}▸ ${FG_WHITE}${TITLE_FMT}${R}"
+[ -z "$TITLE_FMT" ] || partTitle="${FG_GRAY}▸ ${R}${TITLE_FMT}"
 
 partCache="" partCost=""
 SESSION_CACHE_PCT="$CUR_CACHE_PCT" SESSION_FIRST_TS=0 SESSION_TOK_SPEED=0 DISP_IN="$TOK_IN" DISP_OUT="$TOK_OUT"

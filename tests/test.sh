@@ -525,6 +525,20 @@ PLAIN=$(strip_ansi "$OUT")
 assert_contains "clean text preserved after ANSI strip" "$PLAIN" "ModelName"
 assert_contains "clean title text preserved" "$PLAIN" "clean RED title"
 
+# Default foreground is used instead of hardcoded white/bright-white (light & adaptive theme safety).
+OUT=$("$STATUSLINE" <<< '{
+  "cwd":"/tmp", "terminal_width":120,
+  "agent_state":"authenticating", "cycle_mode":"custom",
+  "conversation_title":"Light theme check",
+  "quota":{"3p-5h":{"remaining_amount":12}},
+  "artifact_count":3, "task_count":1
+}')
+assert_not_contains "no hardcoded ANSI white (37m)" "$OUT" $'\033[37m'
+assert_not_contains "no hardcoded ANSI bright white (97m)" "$OUT" $'\033[97m'
+assert_contains "metric value resets foreground before bold" "$OUT" $'artifacts \033[0m\033[1m3\033[0m'
+assert_contains "title resets to default foreground" "$OUT" $'▸ \033[0mLight theme check'
+assert_contains "fallback state & mode still render" "$(strip_ansi "$OUT")" "⏳ AUTH │ CUSTOM"
+
 # Invalid stdin still renders a usable status; out-of-range data is clamped.
 OUT=$("$STATUSLINE" <<< 'not json')
 assert_contains "invalid JSON renders the default status" "$(strip_ansi "$OUT")" "● READY │ ctx 0.0%"
