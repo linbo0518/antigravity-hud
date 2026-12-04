@@ -494,7 +494,7 @@ read_transcript() {
     cache_file="${cache_dir}/${cid}.cache"
     if [ -r "$cache_file" ]; then
       read -r c_ver c_mtime c_size s_in s_out s_cr first_ts tok_speed < "$cache_file" || true
-      if [ "$c_ver" = "v2" ] && [ "$c_mtime" = "$mtime" ] && [ "$c_size" = "$size" ] \
+      if [ "$c_ver" = "v3" ] && [ "$c_mtime" = "$mtime" ] && [ "$c_size" = "$size" ] \
         && is_uints "$first_ts" "$tok_speed" \
         && { is_uints "$s_in" "$s_out" || [ "$s_in:$s_out" = '--:--' ]; } \
         && { is_uints "$s_cr" || [ "$s_cr" = '--' ]; }; then
@@ -510,7 +510,13 @@ read_transcript() {
       jq -n -R -r --argjson mtime "$mtime" '
         def parse_ts: (strings | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601? | select(. > 0)) // 0;
         def finite_pos: (type == "number") and (isnan | not) and (isinfinite | not) and . > 0;
-        def reset_turn: .turn_start = 0 | .turn_out = 0 | .turn_ended = false;
+        def reset_turn: .step_start = 0 | .step_end = 0 | .step_out = 0 | .turn_secs = 0 | .turn_out = 0 | .turn_ended = false;
+        def close_step($fallback):
+          (if .step_end > 0 then .step_end else $fallback end) as $end
+          | (if .step_start > 0 and $end >= .step_start then
+               .turn_secs += ($end - .step_start) | .turn_out += .step_out
+             else . end)
+          | .step_start = 0 | .step_end = 0 | .step_out = 0;
         def add_usage($x):
           if any($x | .input_tokens, .output_tokens, .cache_read_tokens, .cache_creation_tokens, .cache_creation_input_tokens; type == "number") then
             (($x.input_tokens // 0) + ($x.cache_read_tokens // 0)
@@ -520,19 +526,22 @@ read_transcript() {
             | .cache_read += ($x.cache_read_tokens // 0)
             | if $input > 0 and $x.cache_read_tokens == null then .missing_cache = true else . end
           else . end;
-        # Rewind can reuse a step_index; all model calls still consumed tokens,
-        # while a finished turn, USER_INPUT, or strict step_index drop resets turn speed.
         reduce (inputs | fromjson? | objects) as $x (
           ({first_ts: 0, last_step: null, total_in: null, total_out: null, cache_read: 0, missing_cache: false} | reset_turn);
-          (if .first_ts == 0 then .first_ts = ($x.created_at? | parse_ts) else . end)
+          ($x.created_at? | parse_ts) as $ts
+          | (if .first_ts == 0 then .first_ts = $ts else . end)
           | (if ($x.step_index? | type) == "number" then $x.step_index else null end) as $step
           | (if .turn_ended or ($x.type? == "USER_INPUT")
-                or ($step != null and .last_step != null and $step < .last_step) then reset_turn else . end)
+                or ($step != null and .last_step != null and $step < .last_step) then reset_turn
+             elif ($x.type? == "GENERIC") then
+                (if .step_start > 0 and $ts > .step_end then .step_end = $ts else . end)
+             else close_step(0) end)
           | (if $step != null then .last_step = $step else . end)
           | if ($x.type? == "PLANNER_RESPONSE") then
               add_usage($x)
-              | (if .turn_start == 0 then .turn_start = ($x.created_at? | parse_ts) else . end)
-              | (if ($x.output_tokens? | finite_pos) then .turn_out += $x.output_tokens else . end)
+              | (if ($x.output_tokens? | finite_pos) and $ts > 0 then
+                   .step_out = $x.output_tokens | .step_start = $ts | .step_end = 0
+                 else . end)
               | .turn_ended = (
                   ((($x.tool_calls? | type) == "array" and ($x.tool_calls | length) > 0)
                    or (($x.truncated_fields? | type) == "array" and ($x.truncated_fields | index("tool_calls") != null)))
@@ -541,11 +550,12 @@ read_transcript() {
               add_usage($x)
             else . end
         )
+        | close_step($mtime)
         | [.total_in // "--", .total_out // "--",
            (if .total_in != null and (.missing_cache | not) then .cache_read else "--" end),
            .first_ts,
-           (if .turn_out > 0 and .turn_start > 0 and $mtime > .turn_start then
-              (.turn_out / ($mtime - .turn_start) | round)
+           (if .turn_out > 0 then
+              (.turn_out / ([.turn_secs, 1] | max) | round)
             else 0 end)] | @tsv
       ' < "$tpath" 2>/dev/null
     ) || true
@@ -556,7 +566,7 @@ read_transcript() {
     is_uints "$tok_speed" || tok_speed=0
 
     if [ -n "$cache_file" ]; then
-      write_cache_file "$cache_dir" "$cache_file" "v2 ${mtime} ${size} ${s_in} ${s_out} ${s_cr} ${first_ts} ${tok_speed}"
+      write_cache_file "$cache_dir" "$cache_file" "v3 ${mtime} ${size} ${s_in} ${s_out} ${s_cr} ${first_ts} ${tok_speed}"
     fi
   fi
 
@@ -771,7 +781,7 @@ render_module() {
       printf -v "$_out" '%s' "$_val"
       ;;
     TokenSpeed)
-      printf -v "$_out" '%s' "${NUM_COLOR}${SESSION_TOK_SPEED}${R}${FG_GRAY} tok/s${R}"
+      [ "$SESSION_TOK_SPEED" -le 0 ] || printf -v "$_out" '%s' "${NUM_COLOR}${SESSION_TOK_SPEED}${R}${FG_GRAY} tok/s${R}"
       ;;
     Cache)
       [ "$SESSION_CACHE_PCT" = "--" ] || fmt_metric "$_out" cache "${SESSION_CACHE_PCT}%"
