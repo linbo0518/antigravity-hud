@@ -35,7 +35,6 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-# Current epoch seconds (zero-fork on Bash 4.2+)
 if [ "${BASH_VERSINFO[0]:-0}" -ge 5 ] || { [ "${BASH_VERSINFO[0]:-0}" -eq 4 ] && [ "${BASH_VERSINFO[1]:-0}" -ge 2 ]; }; then
   printf -v NOW_EPOCH '%(%s)T' -1
 else
@@ -52,7 +51,6 @@ fi
 CACHE_ROOT="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/statusline-hud"
 CONFIG_FILE="${XDG_CONFIG_HOME:-${HOME:-/tmp}/.config}/statusline-hud/config.json"
 
-# agy's own settings: the statusline payload omits the Orchestrator planner/executor.
 AGY_SETTINGS_FILE="${HOME:+${HOME}/.gemini/antigravity-cli/settings.json}"
 
 JQ_CFG_ARGS=(--arg home "${HOME:-}" --arg fallback_pwd "${PWD:-}")
@@ -67,7 +65,6 @@ else
   JQ_CFG_ARGS+=(--arg agy_raw "{}")
 fi
 
-# Shared cleanup for CLI values and Git branch names.
 JQ_TEXT_LIB='
   def strip_ansi:
     gsub("\u001b\\[[0-9;?]*[ -/]*[@-~]"; "")
@@ -229,14 +226,14 @@ is_uints() {
 visible() { [[ "$HIDDEN" != *" $1 "* ]]; }
 
 print_row() {
-  local key var line=""
-  for key in "$@"; do
-    visible "$key" || continue
-    var="part$key"
-    [ -n "${!var}" ] || continue
-    line="${line}${line:+$SEP}${!var}"
+  local _key _part="" _line=""
+  for _key in "$@"; do
+    visible "$_key" || continue
+    render_module _part "$_key"
+    [ -n "$_part" ] || continue
+    _line="${_line}${_line:+$SEP}${_part}"
   done
-  if [ -n "$line" ]; then printf '%s\n' "${PAD}${line}"; fi
+  if [ -n "$_line" ]; then printf '%s\n' "${PAD}${_line}"; fi
 }
 
 fmt_tokens() {
@@ -649,131 +646,157 @@ load_session_tokens() {
   fi
 }
 
-# ─── Line 1: State, Mode, Model, Context, CWD, VCS ───────────────────────────
-if [ "$CONFIRM_PENDING" = "true" ]; then
-  partStatus="${FG_BRIGHT_YELLOW}${B}⚠ CONFIRM${R}"
-else
-  case "$STATE" in
-    idle)           partStatus="${FG_BRIGHT_GREEN}${B}● READY${R}" ;;
-    working)        partStatus="${FG_BRIGHT_CYAN}${B}⚙ WORKING${R}" ;;
-    tool_use)       partStatus="${FG_BRIGHT_MAGENTA}${B}🔧 TOOL${R}" ;;
-    reviewing)      partStatus="${FG_BRIGHT_YELLOW}${B}◈ REVIEW${R}" ;;
-    error)          partStatus="${FG_BRIGHT_RED}${B}✖ ERROR${R}" ;;
-    thinking)       partStatus="${FG_BRIGHT_YELLOW}${B}◆ THINKING${R}" ;;
-    authenticating) partStatus="${B}⏳ AUTH${R}" ;;
-    initializing)   partStatus="${B}⏳ INIT${R}" ;;
-    *)
-      _state_up=$(printf '%s' "$STATE" | tr '[:lower:]' '[:upper:]')
-      partStatus="${B}⏳ ${_state_up}${R}"
-      ;;
-  esac
-fi
-if [ "$PENDING_INPUT" -gt 0 ]; then
-  partStatus="${partStatus} ${FG_BRIGHT_YELLOW}(+${PENDING_INPUT})${R}"
-fi
-partMode=""
-if visible Mode; then
+# ─── Module Renderers & Row Composition ──────────────────────────────────────
+render_status() {
+  local _out="$1" res="" state_up=""
+  if [ "$CONFIRM_PENDING" = "true" ]; then
+    res="${FG_BRIGHT_YELLOW}${B}⚠ CONFIRM${R}"
+  else
+    case "$STATE" in
+      idle)           res="${FG_BRIGHT_GREEN}${B}● READY${R}" ;;
+      working)        res="${FG_BRIGHT_CYAN}${B}⚙ WORKING${R}" ;;
+      tool_use)       res="${FG_BRIGHT_MAGENTA}${B}🔧 TOOL${R}" ;;
+      reviewing)      res="${FG_BRIGHT_YELLOW}${B}◈ REVIEW${R}" ;;
+      error)          res="${FG_BRIGHT_RED}${B}✖ ERROR${R}" ;;
+      thinking)       res="${FG_BRIGHT_YELLOW}${B}◆ THINKING${R}" ;;
+      authenticating) res="${B}⏳ AUTH${R}" ;;
+      initializing)   res="${B}⏳ INIT${R}" ;;
+      *)
+        state_up=$(printf '%s' "$STATE" | tr '[:lower:]' '[:upper:]')
+        res="${B}⏳ ${state_up}${R}"
+        ;;
+    esac
+  fi
+  if [ "$PENDING_INPUT" -gt 0 ]; then
+    res="${res} ${FG_BRIGHT_YELLOW}(+${PENDING_INPUT})${R}"
+  fi
+  printf -v "$_out" '%s' "$res"
+}
+
+render_mode() {
+  local _out="$1" res="" mode_up="" vim_tag=""
   case "$CYCLE_MODE" in
-    plan)         partMode="${FG_BRIGHT_BLUE}${B}PLAN${R}" ;;
-    accept-edits) partMode="${FG_BRIGHT_YELLOW}${B}EDITS${R}" ;;
-    auto)         partMode="${FG_BRIGHT_RED}${B}AUTO${R}" ;;
-    "")           partMode="" ;;
+    plan)         res="${FG_BRIGHT_BLUE}${B}PLAN${R}" ;;
+    accept-edits) res="${FG_BRIGHT_YELLOW}${B}EDITS${R}" ;;
+    auto)         res="${FG_BRIGHT_RED}${B}AUTO${R}" ;;
+    "")           res="" ;;
     *)
-      _mode_up=$(printf '%s' "$CYCLE_MODE" | tr '[:lower:]' '[:upper:]')
-      partMode="${B}${_mode_up}${R}"
+      mode_up=$(printf '%s' "$CYCLE_MODE" | tr '[:lower:]' '[:upper:]')
+      res="${B}${mode_up}${R}"
       ;;
   esac
   if [ -n "$VIM_MODE" ]; then
     case "$VIM_MODE" in
-      NORMAL)        _vim_tag="N" ;;
-      INSERT)        _vim_tag="I" ;;
-      VISUAL)        _vim_tag="V" ;;
-      "VISUAL LINE") _vim_tag="VL" ;;
-      *)             _vim_tag="$VIM_MODE" ;;
+      NORMAL)        vim_tag="N" ;;
+      INSERT)        vim_tag="I" ;;
+      VISUAL)        vim_tag="V" ;;
+      "VISUAL LINE") vim_tag="VL" ;;
+      *)             vim_tag="$VIM_MODE" ;;
     esac
-    partMode+="${partMode:+ }${FG_BRIGHT_CYAN}[${_vim_tag}]${R}"
+    res+="${res:+ }${FG_BRIGHT_CYAN}[${vim_tag}]${R}"
   fi
-fi
+  printf -v "$_out" '%s' "$res"
+}
 
-partModel="" partContext="" partPath="" partGit=""
-[ -z "$MODEL" ] || partModel="${FG_BRIGHT_MAGENTA}${I}${MODEL}${R}"
-[ -z "$PATH_TEXT" ] || partPath="${FG_CYAN}${PATH_TEXT}${R}"
-usage_bar partContext "$USED_TENTHS"
-partContext="${FG_GRAY}ctx ${partContext}"
-
-GIT_AHEAD=0 GIT_BEHIND=0 GIT_FLAGS="" GIT_INS=0 GIT_DEL_LINES=0
-if visible Git; then
+render_git() {
+  local _out="$1" res="" status="" diff=""
+  local GIT_AHEAD=0 GIT_BEHIND=0 GIT_FLAGS="" GIT_INS=0 GIT_DEL_LINES=0
   if [ -n "$CWD" ] && command -v git >/dev/null 2>&1; then parse_git_status "$CWD"; fi
-  if [ -n "$VCS_BRANCH" ]; then
-    if [ "$VCS_DIRTY" = true ]; then partGit="${FG_BRIGHT_RED}${VCS_BRANCH}"
-    else partGit="${FG_BRIGHT_BLUE}${VCS_BRANCH}"; fi
-    if [ "$NARROW" -eq 0 ]; then
-      _git_status=""
-      [[ "$GIT_FLAGS" != *c* ]] || _git_status+="${FG_BRIGHT_RED}="
-      [[ "$GIT_FLAGS" != *s* ]] || _git_status+="${FG_BRIGHT_GREEN}+"
-      [[ "$GIT_FLAGS" != *m* ]] || _git_status+="${FG_BRIGHT_YELLOW}!"
-      [[ "$GIT_FLAGS" != *d* ]] || _git_status+="${FG_BRIGHT_RED}✘"
-      [[ "$GIT_FLAGS" != *r* ]] || _git_status+="${FG_BRIGHT_MAGENTA}»"
-      [[ "$GIT_FLAGS" != *u* ]] || _git_status+="${FG_GRAY}?"
-      [[ "$GIT_FLAGS" != *t* ]] || _git_status+="${FG_BRIGHT_CYAN}\$"
-      [ "$GIT_AHEAD" -eq 0 ] || _git_status+="${FG_BRIGHT_CYAN}↑${GIT_AHEAD}"
-      [ "$GIT_BEHIND" -eq 0 ] || _git_status+="${FG_BRIGHT_CYAN}↓${GIT_BEHIND}"
-      if [ -n "$_git_status" ]; then
-        partGit+=" ${FG_GRAY}[${_git_status}${FG_GRAY}]"
-      elif [ "$VCS_DIRTY" = true ]; then
-        partGit+="${FG_BRIGHT_YELLOW}*"
-      fi
-      _git_diff=""
-      [ "$GIT_INS" -eq 0 ] || _git_diff+="${FG_BRIGHT_GREEN}+${GIT_INS}"
-      [ "$GIT_DEL_LINES" -eq 0 ] || _git_diff+="${_git_diff:+ }${FG_BRIGHT_RED}−${GIT_DEL_LINES}"
-      [ -z "$_git_diff" ] || partGit+=" ${FG_GRAY}(${_git_diff}${FG_GRAY})"
+  [ -n "$VCS_BRANCH" ] || return 0
+  if [ "$VCS_DIRTY" = true ]; then res="${FG_BRIGHT_RED}${VCS_BRANCH}"
+  else res="${FG_BRIGHT_BLUE}${VCS_BRANCH}"; fi
+  if [ "$NARROW" -eq 0 ]; then
+    [[ "$GIT_FLAGS" != *c* ]] || status+="${FG_BRIGHT_RED}="
+    [[ "$GIT_FLAGS" != *s* ]] || status+="${FG_BRIGHT_GREEN}+"
+    [[ "$GIT_FLAGS" != *m* ]] || status+="${FG_BRIGHT_YELLOW}!"
+    [[ "$GIT_FLAGS" != *d* ]] || status+="${FG_BRIGHT_RED}✘"
+    [[ "$GIT_FLAGS" != *r* ]] || status+="${FG_BRIGHT_MAGENTA}»"
+    [[ "$GIT_FLAGS" != *u* ]] || status+="${FG_GRAY}?"
+    [[ "$GIT_FLAGS" != *t* ]] || status+="${FG_BRIGHT_CYAN}\$"
+    [ "$GIT_AHEAD" -eq 0 ] || status+="${FG_BRIGHT_CYAN}↑${GIT_AHEAD}"
+    [ "$GIT_BEHIND" -eq 0 ] || status+="${FG_BRIGHT_CYAN}↓${GIT_BEHIND}"
+    if [ -n "$status" ]; then
+      res+=" ${FG_GRAY}[${status}${FG_GRAY}]"
     elif [ "$VCS_DIRTY" = true ]; then
-      partGit+="${FG_BRIGHT_YELLOW}*"
+      res+="${FG_BRIGHT_YELLOW}*"
     fi
-    partGit+="$R"
+    [ "$GIT_INS" -eq 0 ] || diff+="${FG_BRIGHT_GREEN}+${GIT_INS}"
+    [ "$GIT_DEL_LINES" -eq 0 ] || diff+="${diff:+ }${FG_BRIGHT_RED}−${GIT_DEL_LINES}"
+    [ -z "$diff" ] || res+=" ${FG_GRAY}(${diff}${FG_GRAY})"
+  elif [ "$VCS_DIRTY" = true ]; then
+    res+="${FG_BRIGHT_YELLOW}*"
   fi
-fi
+  printf -v "$_out" '%s' "${res}${R}"
+}
 
-partGeminiQuota="" part3pQuota=""
-format_quota_pair partGeminiQuota Gemini "$GEMINI_5H_TENTHS" "$GEMINI_5H_AMT" "$GEMINI_5H_RESET" \
-  "$GEMINI_WEEKLY_TENTHS" "$GEMINI_WEEKLY_AMT" "$GEMINI_WEEKLY_RESET"
-format_quota_pair part3pQuota 3P "$THIRD_PARTY_5H_TENTHS" "$THIRD_PARTY_5H_AMT" "$THIRD_PARTY_5H_RESET" \
-  "$THIRD_PARTY_WEEKLY_TENTHS" "$THIRD_PARTY_WEEKLY_AMT" "$THIRD_PARTY_WEEKLY_RESET"
+render_module() {
+  local _out="$1" _key="$2" _val="" _in="" _out_tok="" _prefix=""
+  printf -v "$_out" ''
+  case "$_key" in
+    Status) render_status "$_out" ;;
+    Mode)   render_mode "$_out" ;;
+    Model)  [ -z "$MODEL" ] || printf -v "$_out" '%s' "${FG_BRIGHT_MAGENTA}${I}${MODEL}${R}" ;;
+    Context)
+      usage_bar _val "$USED_TENTHS"
+      printf -v "$_out" '%s' "${FG_GRAY}ctx ${_val}"
+      ;;
+    Path) [ -z "$PATH_TEXT" ] || printf -v "$_out" '%s' "${FG_CYAN}${PATH_TEXT}${R}" ;;
+    Git)  render_git "$_out" ;;
+    GeminiQuota)
+      format_quota_pair "$_out" Gemini "$GEMINI_5H_TENTHS" "$GEMINI_5H_AMT" "$GEMINI_5H_RESET" \
+        "$GEMINI_WEEKLY_TENTHS" "$GEMINI_WEEKLY_AMT" "$GEMINI_WEEKLY_RESET"
+      ;;
+    3pQuota)
+      format_quota_pair "$_out" 3P "$THIRD_PARTY_5H_TENTHS" "$THIRD_PARTY_5H_AMT" "$THIRD_PARTY_5H_RESET" \
+        "$THIRD_PARTY_WEEKLY_TENTHS" "$THIRD_PARTY_WEEKLY_AMT" "$THIRD_PARTY_WEEKLY_RESET"
+      ;;
+    Artifacts) fmt_metric "$_out" artifacts "$ARTIFACTS" ;;
+    Subagents) fmt_metric "$_out" subagents "$SUBAGENT_RUNNING/$SUBAGENT_TOTAL" ;;
+    Tasks)     fmt_metric "$_out" tasks "$BG_TASKS" ;;
+    Sandbox)
+      if [ "$SANDBOX" = "true" ]; then
+        printf -v "$_out" '%s' "${FG_GRAY}sandbox ${FG_BRIGHT_GREEN}${B}ON${R}"
+      else
+        printf -v "$_out" '%s' "${FG_GRAY}sandbox OFF${R}"
+      fi
+      ;;
+    Tokens)
+      fmt_tokens _val "$(( DISP_IN + DISP_OUT ))"
+      fmt_metric _val tok "$_val"
+      if [ "$NARROW" -eq 0 ]; then
+        fmt_tokens _in "$DISP_IN"
+        fmt_tokens _out_tok "$DISP_OUT"
+        _val+=" ${FG_GRAY}(${_in}↑ ${_out_tok}↓)${R}"
+      fi
+      printf -v "$_out" '%s' "$_val"
+      ;;
+    TokenSpeed)
+      printf -v "$_out" '%s' "${NUM_COLOR}${SESSION_TOK_SPEED}${R}${FG_GRAY} tok/s${R}"
+      ;;
+    Cache)
+      [ "$SESSION_CACHE_PCT" = "--" ] || fmt_metric "$_out" cache "${SESSION_CACHE_PCT}%"
+      ;;
+    Duration)
+      if [ "$SESSION_FIRST_TS" -gt 0 ] && [ "$NOW_EPOCH" -ge "$SESSION_FIRST_TS" ]; then
+        fmt_duration _val "$((NOW_EPOCH - SESSION_FIRST_TS))"
+      else
+        _val="0m"
+      fi
+      printf -v "$_out" '%s' "${FG_GRAY}${_val}${R}"
+      ;;
+    Cost)
+      if [ -n "$COST_FMT_VAL" ]; then
+        _prefix='$'
+        [ "$COST_EST" != true ] || _prefix='~$'
+        printf -v "$_out" '%s' "${FG_BRIGHT_YELLOW}${_prefix}${COST_FMT_VAL}${R}"
+      fi
+      ;;
+    Title) [ -z "$TITLE_FMT" ] || printf -v "$_out" '%s' "${FG_GRAY}▸ ${R}${TITLE_FMT}" ;;
+  esac
+}
 
-partTitle=""
-fmt_metric partArtifacts artifacts "$ARTIFACTS"
-fmt_metric partSubagents subagents "$SUBAGENT_RUNNING/$SUBAGENT_TOTAL"
-fmt_metric partTasks tasks "$BG_TASKS"
-if [ "$SANDBOX" = "true" ]; then
-  partSandbox="${FG_GRAY}sandbox ${FG_BRIGHT_GREEN}${B}ON${R}"
-else
-  partSandbox="${FG_GRAY}sandbox OFF${R}"
-fi
-[ -z "$TITLE_FMT" ] || partTitle="${FG_GRAY}▸ ${R}${TITLE_FMT}"
-
-partCache="" partCost=""
 SESSION_CACHE_PCT="$CUR_CACHE_PCT" SESSION_FIRST_TS=0 SESSION_TOK_SPEED=0 DISP_IN="$TOK_IN" DISP_OUT="$TOK_OUT"
 if visible Tokens || visible TokenSpeed || visible Cache || visible Duration; then load_session_tokens; fi
-fmt_tokens total "$(( DISP_IN + DISP_OUT ))"
-fmt_metric partTokens tok "$total"
-if [ "$NARROW" -eq 0 ]; then
-  fmt_tokens input "$DISP_IN"
-  fmt_tokens output "$DISP_OUT"
-  partTokens+=" ${FG_GRAY}(${input}↑ ${output}↓)${R}"
-fi
-partTokenSpeed="${NUM_COLOR}${SESSION_TOK_SPEED}${R}${FG_GRAY} tok/s${R}"
-[ "$SESSION_CACHE_PCT" = "--" ] || fmt_metric partCache cache "${SESSION_CACHE_PCT}%"
-if [ "$SESSION_FIRST_TS" -gt 0 ] && [ "$NOW_EPOCH" -ge "$SESSION_FIRST_TS" ]; then
-  fmt_duration partDuration "$((NOW_EPOCH - SESSION_FIRST_TS))"
-else
-  partDuration="0m"
-fi
-partDuration="${FG_GRAY}${partDuration}${R}"
-if [ -n "$COST_FMT_VAL" ]; then
-  prefix='$'
-  [ "$COST_EST" != true ] || prefix='~$'
-  partCost="${FG_BRIGHT_YELLOW}${prefix}${COST_FMT_VAL}${R}"
-fi
 
 print_row "${row1[@]}"
 print_row "${row2[@]}"
