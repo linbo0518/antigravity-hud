@@ -52,8 +52,8 @@ Everything is handled through `/hud` or plain natural language inside `agy`—no
 
 - **Git**: `[...]` status flags (`=` conflicted, `+` staged, `!` modified, `✘` deleted, `»` renamed, `?` untracked, `$` stashed, `↑N`/`↓N` ahead/behind) and `(+N −M)` tracked diff lines; narrow panes show `*` when dirty.
 - **Quota**: used % (green `<60%`, yellow `60–89%`, red `>=90%`) + reset time; count-only buckets show `<N> left`.
-- **Tokens**: `tok <total> (<input>↑ <output>↓)` across the session (including subagents), followed by `<N> tok/s` for the main agent's current-turn output rate.
-- **Model**: in Orchestrator mode, shows `Orchestrator: <planner> → <executor>` read from agy's `settings.json` (the statusline payload omits them), i.e. the last saved selection.
+- **Tokens**: `tok <total> (<input>↑ <output>↓)` across the session (including subagents), followed by `<N> tok/s` for the main agent's current-turn model output rate.
+- **Model**: in Orchestrator mode, shows `Orchestrator: <planner> → <executor>` using the last saved selection from `agy`'s `settings.json`.
 
 ## Uninstall
 
@@ -80,7 +80,7 @@ Stored at `${XDG_CONFIG_HOME:-~/.config}/statusline-hud/config.json` (hot-reload
 | 2 | `showGeminiQuota`, `show3pQuota` |
 | 3 | `showArtifacts`, `showSubagents`, `showTasks`, `showSandbox`, `showTokens`, `showTokenSpeed`, `showCache`, `showDuration`, `showCost`, `showTitle` |
 
-Core status always starts row 1. All switches are booleans defaulting to `true`; enabled count and state items (`context`, `artifacts`, `subagents`, `tasks`, `sandbox`, `tokens`, `token speed`, `duration`) show `0`, `0.0%`, `0 tok/s`, `0m`, or `OFF` even when omitted by the CLI, while items with no value (such as an untitled session, non-Git path, or unreported quota/cache/cost) and empty rows are omitted. Below 100 columns, `narrow` overrides apply (missing keys inherit) and compact text forms are used; long rows may wrap.
+Core status always starts row 1. All switches are booleans defaulting to `true`; enabled count and state items (`context`, `artifacts`, `subagents`, `tasks`, `sandbox`, `tokens`, `duration`) show `0`, `0.0%`, `0m`, or `OFF` even when omitted by the CLI, while items with no value (such as an untitled session, non-Git path, unsampled token speed, or unreported quota/cache/cost) and empty rows are omitted. Below 100 columns, `narrow` overrides apply (missing keys inherit) and compact text forms are used; long rows may wrap.
 
 ```json
 {

@@ -1,7 +1,7 @@
 ---
 name: hud
 description: >-
-  Initialize, configure, validate, preview, modify, migrate, extend, uninstall,
+  Initialize, configure, validate, preview, modify, extend, uninstall,
   and troubleshoot Statusline HUD (statusline-hud) for Antigravity CLI. Use when
   the user invokes /hud or asks in natural language to set up, check, customize,
   toggle, reset, debug, or fix the Antigravity CLI statusline HUD.
@@ -11,7 +11,7 @@ compatibility: Antigravity CLI with bash 3.2+, jq 1.6+, and optional git
 
 # Statusline HUD Setup, Validation & Configuration (`/hud`)
 
-Serve as the primary entry point for initializing, validating, previewing, modifying, migrating, debugging, extending, and uninstalling **Statusline HUD** (`statusline-hud`).
+Serve as the primary entry point for initializing, validating, previewing, modifying, debugging, extending, and uninstalling **Statusline HUD** (`statusline-hud`).
 
 Note: This HUD targets **Antigravity CLI (`agy`)** TUI status lines on Linux, macOS, and WSL. Antigravity App desktop sessions and IDE extensions do not render a custom TUI statusline.
 
@@ -30,7 +30,7 @@ Always use the bundled deterministic helper script [`scripts/hud.sh`](./scripts/
 | `scripts/hud.sh reset` | Remove `config.json` and restore all defaults |
 | `scripts/hud.sh apply-settings` | Atomically write `statusLine` into `~/.gemini/antigravity-cli/settings.json` preserving existing keys and `0600` permissions (only run after explicit user confirmation) |
 
-## Supported `config.json` Fields & Symbols
+## Supported `config.json` Fields
 
 Location: `${XDG_CONFIG_HOME:-~/.config}/statusline-hud/config.json` (hot-reloads on the next CLI status refresh; no restart needed).
 
@@ -38,12 +38,11 @@ Location: `${XDG_CONFIG_HOME:-~/.config}/statusline-hud/config.json` (hot-reload
 | --- | --- | --- |
 | 1 | `showMode`, `showModel`, `showContext`, `showPath`, `showGit` | Core status (`● READY`, `⚙ WORKING`, `⚠ CONFIRM (+N)`, etc.) always starts row 1; `showMode` covers `PLAN`/`EDITS`/`AUTO` + Vim `[N]`/`[I]`/`[V]`/`[VL]` |
 | 2 | `showGeminiQuota`, `show3pQuota` | Gemini and third-party 5h / weekly quota buckets |
-| 3 | `showArtifacts`, `showSubagents`, `showTasks`, `showSandbox`, `showTokens`, `showTokenSpeed`, `showCache`, `showDuration`, `showCost`, `showTitle` | `showSubagents` shows `running/total`; `showTokens`, `showCache`, and `showCost` cover the full session including subagents; `showTokenSpeed` shows `<N> tok/s` for the main agent's current turn; `showDuration` shows elapsed time from transcript; `showTitle` appends `▸ <title>` |
+| 3 | `showArtifacts`, `showSubagents`, `showTasks`, `showSandbox`, `showTokens`, `showTokenSpeed`, `showCache`, `showDuration`, `showCost`, `showTitle` | `showSubagents` shows `running/total`; `showTokens`, `showCache`, and `showCost` cover the full session including subagents; `showTokenSpeed` shows `<N> tok/s` for the main agent's current-turn model output rate; `showDuration` shows elapsed time from transcript; `showTitle` appends `▸ <title>` |
 
 - All switches are booleans defaulting to `true`.
-- Enabled count and state items (`showContext`, `showArtifacts`, `showSubagents`, `showTasks`, `showSandbox`, `showTokens`, `showTokenSpeed`, `showDuration`) show `0`, `0.0%`, `0 tok/s`, `0m`, or `OFF` even when omitted by the CLI; disabled items, items with no value (such as an untitled session, non-Git path, or unreported quota/cache/cost), and empty rows are omitted.
+- Enabled count and state items (`showContext`, `showArtifacts`, `showSubagents`, `showTasks`, `showSandbox`, `showTokens`, `showDuration`) show `0`, `0.0%`, `0m`, or `OFF` even when omitted by the CLI; disabled items, items with no value (such as an untitled session, non-Git path, unsampled token speed, or unreported quota/cache/cost), and empty rows are omitted.
 - Below 100 columns (`terminal_width < 100`), explicit `narrow` booleans override ordinary switches; missing keys inherit. Short forms (no progress bars or reset times, `wk`, 1-level path, branch without git details, token total only) save space without dropping selected items. The full model name (`model.display_name`, falling back to `model.id`) is preserved at every width. Long rows may wrap.
-- **Symbols**: Git `[...]` status flags (`=` conflicted, `+` staged, `!` modified, `✘` deleted, `»` renamed, `?` untracked, `$` stashed, `↑N`/`↓N` ahead/behind) + `(+N −M)` tracked diff lines (`*` on narrow panes); Quota shows used % (green `<60%`, yellow `60–89%`, red `>=90%`) or `<N> left`; Tokens show `tok <total> (<in>↑ <out>↓)` followed by `<N> tok/s`; Model in Orchestrator mode shows `Orchestrator: <planner> → <executor>` from `~/.gemini/antigravity-cli/settings.json` (last saved selection, falling back to the payload model name).
 
 ## Workflow
 
@@ -51,7 +50,7 @@ Location: `${XDG_CONFIG_HOME:-~/.config}/statusline-hud/config.json` (hot-reload
 
 Run `<skill-dir>/scripts/hud.sh doctor` first so you have ground-truth status for `jq`, script permissions, `settings.json`, `config.json` validity, and every effective setting.
 
-Note: In sandboxed modes (including default `Auto` on `agy >= 1.5.10` and `--sandbox`), reading or writing `~/.config/statusline-hud/config.json` and `~/.gemini/antigravity-cli/settings.json` may be blocked or hidden even while `statusline.sh` itself reads them normally on the host. Whenever a `hud.sh` command is blocked, `doctor` reports `inaccessible`, or `doctor` shows `not found` / `not present` despite the user expecting existing config, explain that terminal sandbox isolation may be hiding host files and output the exact ready-to-run `<skill-dir>/scripts/hud.sh ...` command for the user to paste.
+Note: In sandboxed sessions (such as default sandbox or `--sandbox`), reading or writing `~/.config/statusline-hud/config.json` and `~/.gemini/antigravity-cli/settings.json` may be blocked or hidden even while `statusline.sh` itself reads them normally on the host. Whenever a `hud.sh` command is blocked, `doctor` reports `inaccessible`, or `doctor` shows `not found` / `not present` despite the user expecting existing config, explain that terminal sandbox isolation may be hiding host files and output the exact ready-to-run `<skill-dir>/scripts/hud.sh ...` command for the user to paste.
 
 ### Step 2: Handle user intent
 
@@ -80,28 +79,20 @@ Note: In sandboxed modes (including default `Auto` on `agy >= 1.5.10` and `--san
 #### D. Validate, Debug & Troubleshoot (`/hud check`, `/hud doctor`, "statusline not working")
 1. Present all findings from `scripts/hud.sh doctor` (missing `jq`, non-executable script, `settings.json` mismatch / `enabled: false` / `stack_with_default: true` / `inaccessible`, invalid JSON or unknown keys/types in `config.json`, failed smoke test).
 2. Fix config issues after confirmation: `set` fixes wrong boolean types, `unset narrow` fixes a non-object `narrow`, and `reset` recovers invalid JSON or clears legacy unknown keys.
-3. Remind the user that Antigravity CLI disables a statusline after 30 consecutive failures (`⚠ Statusline disabled after 30 consecutive failures.`), recoverable via `/statusline enable` (or `/statusline delete` to revert).
+3. Remind the user that Antigravity CLI automatically disables a statusline after repeated failures; recover via `/statusline enable` (or `/statusline delete` to revert).
 4. For deeper debugging:
    - Run the script directly with a sample payload to inspect raw output and exit status: `printf '{"agent_state":"working","terminal_width":120}' | <statusline-path>`.
-   - Runtime caches live under `${XDG_CACHE_HOME:-~/.cache}/statusline-hud/` (`git/` has a 2-second TTL; `transcript/` is keyed by `mtime + size`). If Git status or session token/duration stats look stale, clearing that cache directory forces a fresh read.
+   - Runtime caches live under `${XDG_CACHE_HOME:-~/.cache}/statusline-hud/`. If Git or session metrics look stale, clearing that directory forces a fresh read.
 
-#### E. Migrate from v0.1.x Config
-If `doctor` warns about removed keys from v0.1.x (`preset`, `showQuota`, `showActivity`, `showSandboxOff`), explain the v0.2.0 equivalents and offer to migrate (note: `set` preserves unknown keys and `unset` only accepts current keys, so migrating cleanly means `reset` followed by `set ...`, or manually deleting the legacy keys from `config.json`):
-- `showQuota: false` → `showGeminiQuota=false show3pQuota=false`
-- `showActivity: false` → `showArtifacts=false showSubagents=false showTasks=false`
-- `preset: "minimal"` → disable row 2 and row 3 switches (`showGeminiQuota=false show3pQuota=false showArtifacts=false showSubagents=false showTasks=false showSandbox=false showTokens=false showTokenSpeed=false showCache=false showDuration=false showCost=false showTitle=false`)
-- `preset: "compact"` → no separate wide no-bars preset in v0.2.0; compact forms apply automatically below 100 columns
-- `showSandboxOff: false` → `OFF` is shown whenever `showSandbox` is on; set `showSandbox=false` (or `narrow.showSandbox=false`) to hide it
-
-#### F. Extend / Customize Beyond `config.json`
+#### E. Extend / Customize Beyond `config.json`
 - Prefer `config.json` for all visibility and narrow-pane overrides so plugin upgrades remain conflict-free.
-- If the user wants script-level customization (custom colors, changing the 100-column breakpoint, custom labels, or displaying extra Antigravity CLI payload fields such as `plan_tier`, `email`, or `agent.name`), advise **against** editing `scripts/statusline.sh` inside the plugin directory (future `agy plugin install` updates overwrite it). Instead, copy `scripts/statusline.sh` to a standalone path such as `~/.gemini/antigravity-cli/statusline.sh`, switch with `/statusline ~/.gemini/antigravity-cli/statusline.sh`, and modify that copy.
+- If the user wants script-level customization (custom colors, changing the 100-column breakpoint, custom labels, or displaying extra CLI payload fields), advise **against** editing `scripts/statusline.sh` inside the plugin directory (future `agy plugin install` updates overwrite it). Instead, copy `scripts/statusline.sh` to a standalone path such as `~/.gemini/antigravity-cli/statusline.sh`, switch with `/statusline ~/.gemini/antigravity-cli/statusline.sh`, and modify that copy.
 
-#### G. Reset (`/hud reset`)
+#### F. Reset (`/hud reset`)
 1. Run `<skill-dir>/scripts/hud.sh reset` (or provide the command if outside-workspace deletion is blocked).
 2. Re-run `<skill-dir>/scripts/hud.sh preview 120` to verify default output.
 
-#### H. Uninstall (`/hud uninstall`)
-Remind the user to revert `statusLine` **before** removing the plugin files, otherwise Antigravity CLI will fail running the missing script until disabled after 30 failures:
+#### G. Uninstall (`/hud uninstall`)
+Remind the user to revert `statusLine` **before** removing the plugin files, otherwise Antigravity CLI will repeatedly fail running the missing script until it disables the statusline:
 1. Run `/statusline delete` inside Antigravity CLI.
 2. Run `agy plugin uninstall statusline-hud` in the shell (and optionally remove `~/.config/statusline-hud/` and `~/.cache/statusline-hud/`).
