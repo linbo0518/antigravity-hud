@@ -451,6 +451,11 @@ if command -v git >/dev/null 2>&1; then
   PLAIN=$(render_git "$GIT_CONF" 120 "${TMP_DIR}/git-cache-del")
   assert_contains "git deletion-only diff omits plus" "$PLAIN" "main [✘] (−2)"
   git -C "$GIT_CONF" checkout -q -- f.txt
+  mv "$GIT_CONF/f.txt" "$GIT_CONF/f2.txt"
+  git -C "$GIT_CONF" add -N f2.txt
+  PLAIN=$(render_git "$GIT_CONF" 120 "${TMP_DIR}/git-cache-wtrename")
+  assert_contains "git worktree rename shows »" "$PLAIN" "main [»]"
+  git -C "$GIT_CONF" reset -q -- f2.txt && mv "$GIT_CONF/f2.txt" "$GIT_CONF/f.txt"
   git -C "$GIT_CONF" checkout -q -b other
   printf 'other\nl2\n' > "$GIT_CONF/f.txt"
   git -C "$GIT_CONF" commit -q -am "other"

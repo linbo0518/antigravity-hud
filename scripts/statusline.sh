@@ -397,7 +397,7 @@ parse_git_status() {
     fi
   fi
 
-  local _line _oid="" _head="" _ab="" _a="" _b="" _x="" _y="" _stash=""
+  local _line _oid="" _head="" _ab="" _a="" _b="" _stash=""
   local g_branch="" g_dirty="false" g_has_tracked=0
   local g_c=0 g_s=0 g_m=0 g_d=0 g_r=0 g_u=0 g_t=0
   while IFS= read -r _line; do
@@ -427,31 +427,10 @@ parse_git_status() {
         _stash="${_line#\# stash }"
         if is_uints "$_stash" && [ "$_stash" -gt 0 ]; then g_t=1; fi
         ;;
-      "1 "*)
+      "1 "*|"2 "*)
         g_has_tracked=1
-        _x="${_line:2:1}"
-        _y="${_line:3:1}"
-        case "$_x" in
-          A|M|T) g_s=1 ;;
-          D)     g_d=1 ;;
-        esac
-        case "$_y" in
-          A|M|T) g_m=1 ;;
-          D)     g_d=1 ;;
-        esac
-        ;;
-      "2 "*)
-        g_has_tracked=1
-        _x="${_line:2:1}"
-        _y="${_line:3:1}"
-        case "$_x" in
-          R) g_r=1 ;;
-          C) g_s=1 ;;
-        esac
-        case "$_y" in
-          M|T) g_m=1 ;;
-          D)   g_d=1 ;;
-        esac
+        case "${_line:2:1}" in A|M|T|C) g_s=1 ;; R) g_r=1 ;; D) g_d=1 ;; esac
+        case "${_line:3:1}" in A|M|T|C) g_m=1 ;; R) g_r=1 ;; D) g_d=1 ;; esac
         ;;
       "u "*)
         g_has_tracked=1
