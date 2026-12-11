@@ -6,14 +6,14 @@ R=$'\033[0m'
 B=$'\033[1m'
 I=$'\033[3m'
 
+# Standard 31-36 colors stay legible on dark, light, adaptive, and Solarized themes.
+FG_RED=$'\033[31m'
+FG_GREEN=$'\033[32m'
+FG_YELLOW=$'\033[33m'
+FG_BLUE=$'\033[34m'
+FG_MAGENTA=$'\033[35m'
 FG_CYAN=$'\033[36m'
 FG_GRAY=$'\033[90m'
-FG_BRIGHT_RED=$'\033[91m'
-FG_BRIGHT_GREEN=$'\033[92m'
-FG_BRIGHT_YELLOW=$'\033[93m'
-FG_BRIGHT_BLUE=$'\033[94m'
-FG_BRIGHT_MAGENTA=$'\033[95m'
-FG_BRIGHT_CYAN=$'\033[96m'
 
 # Reset to terminal default foreground so numbers/titles stay legible on both dark and light themes.
 NUM_COLOR="${R}${B}"
@@ -31,7 +31,7 @@ BAR_EMPTY_STEPS=(
 )
 
 if ! command -v jq >/dev/null 2>&1; then
-  printf '%s\n' "${PAD}${FG_BRIGHT_YELLOW}⚠ statusline requires jq${R}"
+  printf '%s\n' "${PAD}${FG_YELLOW}⚠ statusline requires jq${R}"
   exit 0
 fi
 
@@ -264,9 +264,9 @@ fmt_metric() {
 }
 
 usage_bar() {
-  local out="$1" tenths="$2" color="$FG_BRIGHT_GREEN" bar="" filled
-  if [ "$tenths" -ge 900 ]; then color="$FG_BRIGHT_RED"
-  elif [ "$tenths" -ge 600 ]; then color="$FG_BRIGHT_YELLOW"; fi
+  local out="$1" tenths="$2" color="$FG_GREEN" bar="" filled
+  if [ "$tenths" -ge 900 ]; then color="$FG_RED"
+  elif [ "$tenths" -ge 600 ]; then color="$FG_YELLOW"; fi
   if [ "$NARROW" -eq 0 ]; then
     filled=$(( (tenths + 50) / 100 ))
     bar="${color}${BAR_FULL_STEPS[filled]}${FG_GRAY}${BAR_EMPTY_STEPS[10-filled]} "
@@ -660,15 +660,15 @@ load_session_tokens() {
 render_status() {
   local _out="$1" res="" state_up=""
   if [ "$CONFIRM_PENDING" = "true" ]; then
-    res="${FG_BRIGHT_YELLOW}${B}⚠ CONFIRM${R}"
+    res="${FG_YELLOW}${B}⚠ CONFIRM${R}"
   else
     case "$STATE" in
-      idle)           res="${FG_BRIGHT_GREEN}${B}● READY${R}" ;;
-      working)        res="${FG_BRIGHT_CYAN}${B}⚙ WORKING${R}" ;;
-      tool_use)       res="${FG_BRIGHT_MAGENTA}${B}🔧 TOOL${R}" ;;
-      reviewing)      res="${FG_BRIGHT_YELLOW}${B}◈ REVIEW${R}" ;;
-      error)          res="${FG_BRIGHT_RED}${B}✖ ERROR${R}" ;;
-      thinking)       res="${FG_BRIGHT_YELLOW}${B}◆ THINKING${R}" ;;
+      idle)           res="${FG_GREEN}${B}● READY${R}" ;;
+      working)        res="${FG_CYAN}${B}⚙ WORKING${R}" ;;
+      tool_use)       res="${FG_MAGENTA}${B}🔧 TOOL${R}" ;;
+      reviewing)      res="${FG_YELLOW}${B}◈ REVIEW${R}" ;;
+      error)          res="${FG_RED}${B}✖ ERROR${R}" ;;
+      thinking)       res="${FG_YELLOW}${B}◆ THINKING${R}" ;;
       authenticating) res="${B}⏳ AUTH${R}" ;;
       initializing)   res="${B}⏳ INIT${R}" ;;
       *)
@@ -678,7 +678,7 @@ render_status() {
     esac
   fi
   if [ "$PENDING_INPUT" -gt 0 ]; then
-    res="${res} ${FG_BRIGHT_YELLOW}(+${PENDING_INPUT})${R}"
+    res="${res} ${FG_YELLOW}(+${PENDING_INPUT})${R}"
   fi
   printf -v "$_out" '%s' "$res"
 }
@@ -686,9 +686,9 @@ render_status() {
 render_mode() {
   local _out="$1" res="" mode_up="" vim_tag=""
   case "$CYCLE_MODE" in
-    plan)         res="${FG_BRIGHT_BLUE}${B}PLAN${R}" ;;
-    accept-edits) res="${FG_BRIGHT_YELLOW}${B}EDITS${R}" ;;
-    auto)         res="${FG_BRIGHT_RED}${B}AUTO${R}" ;;
+    plan)         res="${FG_BLUE}${B}PLAN${R}" ;;
+    accept-edits) res="${FG_YELLOW}${B}EDITS${R}" ;;
+    auto)         res="${FG_RED}${B}AUTO${R}" ;;
     "")           res="" ;;
     *)
       mode_up=$(printf '%s' "$CYCLE_MODE" | tr '[:lower:]' '[:upper:]')
@@ -703,7 +703,7 @@ render_mode() {
       "VISUAL LINE") vim_tag="VL" ;;
       *)             vim_tag="$VIM_MODE" ;;
     esac
-    res+="${res:+ }${FG_BRIGHT_CYAN}[${vim_tag}]${R}"
+    res+="${res:+ }${FG_CYAN}[${vim_tag}]${R}"
   fi
   printf -v "$_out" '%s' "$res"
 }
@@ -713,28 +713,28 @@ render_git() {
   local GIT_AHEAD=0 GIT_BEHIND=0 GIT_FLAGS="" GIT_INS=0 GIT_DEL_LINES=0
   if [ -n "$CWD" ] && command -v git >/dev/null 2>&1; then parse_git_status "$CWD"; fi
   [ -n "$VCS_BRANCH" ] || return 0
-  if [ "$VCS_DIRTY" = true ]; then res="${FG_BRIGHT_RED}${VCS_BRANCH}"
-  else res="${FG_BRIGHT_BLUE}${VCS_BRANCH}"; fi
+  if [ "$VCS_DIRTY" = true ]; then res="${FG_RED}${VCS_BRANCH}"
+  else res="${FG_BLUE}${VCS_BRANCH}"; fi
   if [ "$NARROW" -eq 0 ]; then
-    [[ "$GIT_FLAGS" != *c* ]] || status+="${FG_BRIGHT_RED}="
-    [[ "$GIT_FLAGS" != *s* ]] || status+="${FG_BRIGHT_GREEN}+"
-    [[ "$GIT_FLAGS" != *m* ]] || status+="${FG_BRIGHT_YELLOW}!"
-    [[ "$GIT_FLAGS" != *d* ]] || status+="${FG_BRIGHT_RED}✘"
-    [[ "$GIT_FLAGS" != *r* ]] || status+="${FG_BRIGHT_MAGENTA}»"
+    [[ "$GIT_FLAGS" != *c* ]] || status+="${FG_RED}="
+    [[ "$GIT_FLAGS" != *s* ]] || status+="${FG_GREEN}+"
+    [[ "$GIT_FLAGS" != *m* ]] || status+="${FG_YELLOW}!"
+    [[ "$GIT_FLAGS" != *d* ]] || status+="${FG_RED}✘"
+    [[ "$GIT_FLAGS" != *r* ]] || status+="${FG_MAGENTA}»"
     [[ "$GIT_FLAGS" != *u* ]] || status+="${FG_GRAY}?"
-    [[ "$GIT_FLAGS" != *t* ]] || status+="${FG_BRIGHT_CYAN}\$"
-    [ "$GIT_AHEAD" -eq 0 ] || status+="${FG_BRIGHT_CYAN}↑${GIT_AHEAD}"
-    [ "$GIT_BEHIND" -eq 0 ] || status+="${FG_BRIGHT_CYAN}↓${GIT_BEHIND}"
+    [[ "$GIT_FLAGS" != *t* ]] || status+="${FG_CYAN}\$"
+    [ "$GIT_AHEAD" -eq 0 ] || status+="${FG_CYAN}↑${GIT_AHEAD}"
+    [ "$GIT_BEHIND" -eq 0 ] || status+="${FG_CYAN}↓${GIT_BEHIND}"
     if [ -n "$status" ]; then
       res+=" ${FG_GRAY}[${status}${FG_GRAY}]"
     elif [ "$VCS_DIRTY" = true ]; then
-      res+="${FG_BRIGHT_YELLOW}*"
+      res+="${FG_YELLOW}*"
     fi
-    [ "$GIT_INS" -eq 0 ] || diff+="${FG_BRIGHT_GREEN}+${GIT_INS}"
-    [ "$GIT_DEL_LINES" -eq 0 ] || diff+="${diff:+ }${FG_BRIGHT_RED}−${GIT_DEL_LINES}"
+    [ "$GIT_INS" -eq 0 ] || diff+="${FG_GREEN}+${GIT_INS}"
+    [ "$GIT_DEL_LINES" -eq 0 ] || diff+="${diff:+ }${FG_RED}−${GIT_DEL_LINES}"
     [ -z "$diff" ] || res+=" ${FG_GRAY}(${diff}${FG_GRAY})"
   elif [ "$VCS_DIRTY" = true ]; then
-    res+="${FG_BRIGHT_YELLOW}*"
+    res+="${FG_YELLOW}*"
   fi
   printf -v "$_out" '%s' "${res}${R}"
 }
@@ -745,7 +745,7 @@ render_module() {
   case "$_key" in
     Status) render_status "$_out" ;;
     Mode)   render_mode "$_out" ;;
-    Model)  [ -z "$MODEL" ] || printf -v "$_out" '%s' "${FG_BRIGHT_MAGENTA}${I}${MODEL}${R}" ;;
+    Model)  [ -z "$MODEL" ] || printf -v "$_out" '%s' "${FG_MAGENTA}${I}${MODEL}${R}" ;;
     Context)
       usage_bar _val "$USED_TENTHS"
       printf -v "$_out" '%s' "${FG_GRAY}ctx ${_val}"
@@ -765,7 +765,7 @@ render_module() {
     Tasks)     fmt_metric "$_out" tasks "$BG_TASKS" ;;
     Sandbox)
       if [ "$SANDBOX" = "true" ]; then
-        printf -v "$_out" '%s' "${FG_GRAY}sandbox ${FG_BRIGHT_GREEN}${B}ON${R}"
+        printf -v "$_out" '%s' "${FG_GRAY}sandbox ${FG_GREEN}${B}ON${R}"
       else
         printf -v "$_out" '%s' "${FG_GRAY}sandbox OFF${R}"
       fi
@@ -798,7 +798,7 @@ render_module() {
       if [ -n "$COST_FMT_VAL" ]; then
         _prefix='$'
         [ "$COST_EST" != true ] || _prefix='~$'
-        printf -v "$_out" '%s' "${FG_BRIGHT_YELLOW}${_prefix}${COST_FMT_VAL}${R}"
+        printf -v "$_out" '%s' "${FG_YELLOW}${_prefix}${COST_FMT_VAL}${R}"
       fi
       ;;
     Title) [ -z "$TITLE_FMT" ] || printf -v "$_out" '%s' "${FG_GRAY}▸ ${R}${TITLE_FMT}" ;;
