@@ -42,7 +42,7 @@ Location: `${XDG_CONFIG_HOME:-~/.config}/statusline-hud/config.json` (hot-reload
 
 - All switches are booleans defaulting to `true`.
 - Enabled count and state items (`showContext`, `showArtifacts`, `showSubagents`, `showTasks`, `showSandbox`, `showTokens`, `showDuration`) show `0`, `0.0%`, `0m`, or `OFF` even when omitted by the CLI; disabled items, items with no value (such as an untitled session, non-Git path, unsampled token speed, or unreported quota/cache/cost), and empty rows are omitted.
-- Below 100 columns (`terminal_width < 100`), explicit `narrow` booleans override ordinary switches; missing keys inherit. Short forms (no progress bars or reset times, `wk`, 1-level path, branch without git details, token total only) save space without dropping selected items. The full model name (`model.display_name`, falling back to `model.id`) is preserved at every width. Long rows may wrap.
+- Below 100 columns (`terminal_width < 100`), explicit `narrow` booleans override ordinary switches; missing keys inherit. Short forms (integer percentages, no progress bars or reset times, `Gem`/`wk` without spaces around `/`, `art`/`sub`/`sb`/`t/s`, 1-level path, branch without git details, token total only) save space without dropping selected items. The full model name (`model.display_name`, falling back to `model.id`) is preserved at every width. Long rows may wrap.
 
 ## Workflow
 

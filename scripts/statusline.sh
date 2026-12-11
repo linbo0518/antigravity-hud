@@ -93,7 +93,7 @@ STATE="idle" CONFIRM_PENDING="false" PENDING_INPUT="0" CYCLE_MODE="" VIM_MODE=""
 USED_TENTHS=0 CWD="" PATH_TEXT="" VCS_TYPE="" VCS_BRANCH="" VCS_DIRTY="false"
 SANDBOX="false" ARTIFACTS=0 SUBAGENT_RUNNING=0 SUBAGENT_TOTAL=0 BG_TASKS=0
 MODEL="" TITLE_FMT="" CONV_ID="" TRANSCRIPT_PATH=""
-COST_FMT_VAL="" COST_EST="false" TOK_IN=0 TOK_OUT=0 CUR_CACHE_PCT="--"
+COST_FMT_VAL="" COST_EST="false" TOK_IN=0 TOK_OUT=0 CUR_CACHE_TENTHS="--"
 GEMINI_5H_TENTHS="--" GEMINI_5H_AMT="--" GEMINI_5H_RESET="--"
 GEMINI_WEEKLY_TENTHS="--" GEMINI_WEEKLY_AMT="--" GEMINI_WEEKLY_RESET="--"
 THIRD_PARTY_5H_TENTHS="--" THIRD_PARTY_5H_AMT="--" THIRD_PARTY_5H_RESET="--"
@@ -113,7 +113,6 @@ done < <(
     def clamp_pct_tenths:
       if is_num then (if . <= 0 then 0 elif . >= 100 then 1000 else (. * 10 | round) end)
       else 0 end;
-    def fmt_tenths: "\(. / 10 | floor).\(. % 10)";
     def fmt_usd:
       if is_num and . >= 0 and . <= 1e12 then
         (. * 100 | round) as $c | "\($c / 100 | floor).\(($c % 100) | tostring | if length == 1 then "0" + . else . end)"
@@ -160,14 +159,14 @@ done < <(
       | kv($prefix + "_TENTHS"; $tenths) + kv($prefix + "_AMT"; $amt)
         + kv($prefix + "_RESET"; ($q.reset_in_seconds | reset_in));
 
-    def cur_cache_pct:
+    def cur_cache_tenths:
       (.context_window?.current_usage? // null) as $cu
       | if ($cu | type) == "object" and ($cu.cache_read_input_tokens? | is_num) then
           (($cu.input_tokens? | clean_uint)
             + ($cu.cache_read_input_tokens? | clean_uint)
             + ($cu.cache_creation_input_tokens? | clean_uint)) as $tot
           | if $tot > 0 then
-              (($cu.cache_read_input_tokens | clean_uint) * 1000 / $tot | round) | fmt_tenths
+              (($cu.cache_read_input_tokens | clean_uint) * 1000 / $tot | round)
             else "--" end
         else "--" end;
 
@@ -207,7 +206,7 @@ done < <(
     + kv("COST_EST"; (.cost?.estimated? == true))
     + kv("TOK_IN"; (.context_window?.total_input_tokens? | clean_uint))
     + kv("TOK_OUT"; (.context_window?.total_output_tokens? | clean_uint))
-    + kv("CUR_CACHE_PCT"; cur_cache_pct)
+    + kv("CUR_CACHE_TENTHS"; cur_cache_tenths)
     + quota("GEMINI_5H"; "gemini-5h")
     + quota("GEMINI_WEEKLY"; "gemini-weekly")
     + quota("THIRD_PARTY_5H"; "3p-5h")
@@ -263,15 +262,24 @@ fmt_metric() {
   printf -v "$1" '%s' "${FG_GRAY}$2 ${NUM_COLOR}$3${R}"
 }
 
+fmt_pct() {
+  if [ "$NARROW" -eq 0 ]; then
+    printf -v "$1" '%s.%s%%' "$(($2 / 10))" "$(($2 % 10))"
+  else
+    printf -v "$1" '%s%%' "$(( ($2 + 5) / 10 ))"
+  fi
+}
+
 usage_bar() {
-  local out="$1" tenths="$2" color="$FG_GREEN" bar="" filled
+  local out="$1" tenths="$2" color="$FG_GREEN" bar="" filled pct=""
   if [ "$tenths" -ge 900 ]; then color="$FG_RED"
   elif [ "$tenths" -ge 600 ]; then color="$FG_YELLOW"; fi
   if [ "$NARROW" -eq 0 ]; then
     filled=$(( (tenths + 50) / 100 ))
     bar="${color}${BAR_FULL_STEPS[filled]}${FG_GRAY}${BAR_EMPTY_STEPS[10-filled]} "
   fi
-  printf -v "$out" '%s' "${bar}${color}$((tenths / 10)).$((tenths % 10))%${R}"
+  fmt_pct pct "$tenths"
+  printf -v "$out" '%s' "${bar}${color}${pct}${R}"
 }
 
 format_quota_item() {
@@ -286,12 +294,12 @@ format_quota_item() {
 }
 
 format_quota_pair() {
-  local out="$1" label="$2" five="" week="" pair="" week_label="week"
-  [ "$NARROW" -eq 0 ] || week_label="wk"
+  local out="$1" label="$2" five="" week="" pair="" week_label="week" slash=" / "
+  if [ "$NARROW" -ne 0 ]; then week_label="wk" slash="/"; fi
   format_quota_item five "$3" "$4" "$5"
   format_quota_item week "$6" "$7" "$8"
   [ -z "$five" ] || pair="5h $five"
-  [ -z "$week" ] || pair+="${pair:+${FG_GRAY} / }${week_label} $week"
+  [ -z "$week" ] || pair+="${pair:+${FG_GRAY}${slash}}${week_label} $week"
   if [ -n "$pair" ]; then printf -v "$out" '%s' "${FG_GRAY}${label} ${pair}${R}"; fi
 }
 
@@ -654,8 +662,7 @@ load_session_tokens() {
     DISP_IN="$sum_in"
     DISP_OUT="$sum_out"
     if [ "$sum_in" -gt 0 ] && [ "$sum_cr" != '--' ]; then
-      local _ct=$(( (sum_cr * 2000 + sum_in) / (2 * sum_in) ))
-      SESSION_CACHE_PCT="$((_ct / 10)).$((_ct % 10))"
+      SESSION_CACHE_TENTHS=$(( (sum_cr * 2000 + sum_in) / (2 * sum_in) ))
     fi
   fi
 }
@@ -744,7 +751,7 @@ render_git() {
 }
 
 render_module() {
-  local _out="$1" _key="$2" _val="" _in="" _out_tok="" _prefix=""
+  local _out="$1" _key="$2" _val="" _in="" _out_tok="" _prefix="" _label=""
   printf -v "$_out" ''
   case "$_key" in
     Status) render_status "$_out" ;;
@@ -757,21 +764,29 @@ render_module() {
     Path) [ -z "$PATH_TEXT" ] || printf -v "$_out" '%s' "${FG_CYAN}${PATH_TEXT}${R}" ;;
     Git)  render_git "$_out" ;;
     GeminiQuota)
-      format_quota_pair "$_out" Gemini "$GEMINI_5H_TENTHS" "$GEMINI_5H_AMT" "$GEMINI_5H_RESET" \
+      _label="Gemini"; [ "$NARROW" -eq 0 ] || _label="Gem"
+      format_quota_pair "$_out" "$_label" "$GEMINI_5H_TENTHS" "$GEMINI_5H_AMT" "$GEMINI_5H_RESET" \
         "$GEMINI_WEEKLY_TENTHS" "$GEMINI_WEEKLY_AMT" "$GEMINI_WEEKLY_RESET"
       ;;
     3pQuota)
       format_quota_pair "$_out" 3P "$THIRD_PARTY_5H_TENTHS" "$THIRD_PARTY_5H_AMT" "$THIRD_PARTY_5H_RESET" \
         "$THIRD_PARTY_WEEKLY_TENTHS" "$THIRD_PARTY_WEEKLY_AMT" "$THIRD_PARTY_WEEKLY_RESET"
       ;;
-    Artifacts) fmt_metric "$_out" artifacts "$ARTIFACTS" ;;
-    Subagents) fmt_metric "$_out" subagents "$SUBAGENT_RUNNING/$SUBAGENT_TOTAL" ;;
+    Artifacts)
+      _label="artifacts"; [ "$NARROW" -eq 0 ] || _label="art"
+      fmt_metric "$_out" "$_label" "$ARTIFACTS"
+      ;;
+    Subagents)
+      _label="subagents"; [ "$NARROW" -eq 0 ] || _label="sub"
+      fmt_metric "$_out" "$_label" "$SUBAGENT_RUNNING/$SUBAGENT_TOTAL"
+      ;;
     Tasks)     fmt_metric "$_out" tasks "$BG_TASKS" ;;
     Sandbox)
+      _label="sandbox"; [ "$NARROW" -eq 0 ] || _label="sb"
       if [ "$SANDBOX" = "true" ]; then
-        printf -v "$_out" '%s' "${FG_GRAY}sandbox ${FG_GREEN}${B}ON${R}"
+        printf -v "$_out" '%s' "${FG_GRAY}${_label} ${FG_GREEN}${B}ON${R}"
       else
-        printf -v "$_out" '%s' "${FG_GRAY}sandbox OFF${R}"
+        printf -v "$_out" '%s' "${FG_GRAY}${_label} OFF${R}"
       fi
       ;;
     Tokens)
@@ -785,10 +800,16 @@ render_module() {
       printf -v "$_out" '%s' "$_val"
       ;;
     TokenSpeed)
-      [ "$SESSION_TOK_SPEED" -le 0 ] || printf -v "$_out" '%s' "${NUM_COLOR}${SESSION_TOK_SPEED}${R}${FG_GRAY} tok/s${R}"
+      if [ "$SESSION_TOK_SPEED" -gt 0 ]; then
+        _label="tok/s"; [ "$NARROW" -eq 0 ] || _label="t/s"
+        printf -v "$_out" '%s' "${NUM_COLOR}${SESSION_TOK_SPEED}${R}${FG_GRAY} ${_label}${R}"
+      fi
       ;;
     Cache)
-      [ "$SESSION_CACHE_PCT" = "--" ] || fmt_metric "$_out" cache "${SESSION_CACHE_PCT}%"
+      if [ "$SESSION_CACHE_TENTHS" != "--" ]; then
+        fmt_pct _val "$SESSION_CACHE_TENTHS"
+        fmt_metric "$_out" cache "$_val"
+      fi
       ;;
     Duration)
       if [ "$SESSION_FIRST_TS" -gt 0 ] && [ "$NOW_EPOCH" -ge "$SESSION_FIRST_TS" ]; then
@@ -809,7 +830,7 @@ render_module() {
   esac
 }
 
-SESSION_CACHE_PCT="$CUR_CACHE_PCT" SESSION_FIRST_TS=0 SESSION_TOK_SPEED=0 DISP_IN="$TOK_IN" DISP_OUT="$TOK_OUT"
+SESSION_CACHE_TENTHS="$CUR_CACHE_TENTHS" SESSION_FIRST_TS=0 SESSION_TOK_SPEED=0 DISP_IN="$TOK_IN" DISP_OUT="$TOK_OUT"
 if visible Tokens || visible TokenSpeed || visible Cache || visible Duration; then load_session_tokens; fi
 
 print_row "${row1[@]}"
