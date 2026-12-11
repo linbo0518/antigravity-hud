@@ -494,7 +494,7 @@ read_transcript() {
     cache_file="${cache_dir}/${cid}.cache"
     if [ -r "$cache_file" ]; then
       read -r c_ver c_mtime c_size s_in s_out s_cr first_ts tok_speed < "$cache_file" || true
-      if [ "$c_ver" = "v3" ] && [ "$c_mtime" = "$mtime" ] && [ "$c_size" = "$size" ] \
+      if [ "$c_ver" = "v4" ] && [ "$c_mtime" = "$mtime" ] && [ "$c_size" = "$size" ] \
         && is_uints "$first_ts" "$tok_speed" \
         && { is_uints "$s_in" "$s_out" || [ "$s_in:$s_out" = '--:--' ]; } \
         && { is_uints "$s_cr" || [ "$s_cr" = '--' ]; }; then
@@ -539,13 +539,17 @@ read_transcript() {
           | (if $step != null then .last_step = $step else . end)
           | if ($x.type? == "PLANNER_RESPONSE") then
               add_usage($x)
-              | (if ($x.output_tokens? | finite_pos) and $ts > 0 then
-                   .step_out = $x.output_tokens | .step_start = $ts | .step_end = 0
-                 else . end)
-              | .turn_ended = (
-                  ((($x.tool_calls? | type) == "array" and ($x.tool_calls | length) > 0)
-                   or (($x.truncated_fields? | type) == "array" and ($x.truncated_fields | index("tool_calls") != null)))
-                  | not)
+              | if ($x.status? == null or $x.status? == "DONE") then
+                  (if ($x.output_tokens? | finite_pos) and $ts > 0 then
+                     .step_out = $x.output_tokens | .step_start = $ts | .step_end = 0
+                   else . end)
+                  | .turn_ended = (
+                      ((($x.tool_calls? | type) == "array" and ($x.tool_calls | length) > 0)
+                       or (($x.truncated_fields? | type) == "array" and ($x.truncated_fields | index("tool_calls") != null)))
+                      | not)
+                else
+                  .turn_ended = true
+                end
             elif ($x.type? == "CHECKPOINT") then
               add_usage($x)
             else . end
@@ -566,7 +570,7 @@ read_transcript() {
     is_uints "$tok_speed" || tok_speed=0
 
     if [ -n "$cache_file" ]; then
-      write_cache_file "$cache_dir" "$cache_file" "v3 ${mtime} ${size} ${s_in} ${s_out} ${s_cr} ${first_ts} ${tok_speed}"
+      write_cache_file "$cache_dir" "$cache_file" "v4 ${mtime} ${size} ${s_in} ${s_out} ${s_cr} ${first_ts} ${tok_speed}"
     fi
   fi
 
